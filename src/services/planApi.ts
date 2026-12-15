@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { AiPlanSchema, ShoppingCategorySchema } from '@/types/plan'
 import type { NutriPlan } from '@/types/plan'
 import type { SurveyData } from '@/types'
-import { buildMockPlan } from './buildMockPlan'
+import { buildMockPlan } from './mockPlan'
 
 /** Pełny plan zwracany przez /api/generate-plan (plan od AI + lista zakupów z serwera). */
 export const NutriPlanSchema = AiPlanSchema.extend({
