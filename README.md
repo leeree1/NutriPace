@@ -78,16 +78,27 @@ Opis każdej funkcji: co robi użytkownik, widok, dane, najtrudniejsze, kryteriu
 - **Gotowe, gdy:** dla kilku przykładowych ankiet endpoint zwraca plan zgodny ze schematem, niepoprawna odpowiedź modelu jest wychwytywana (ponowienie lub błąd), a klucza OpenAI nie ma w kodzie frontu.
 - **Jak działa generowanie:** plan powstaje z wielu krótkich zapytań do OpenAI wysyłanych równolegle: najpierw krótki krok z dziennymi celami (kcal i makroskładniki), potem jedno zapytanie na każdy dzień jadłospisu oraz osobne zapytanie o plan treningowy. Dzięki temu jest szybciej niż przy jednym zapytaniu o cały plan. Serwer sam sprawdza liczbę dni i wykluczenia z ankiety (przy złamaniu wykluczeń powtarza tylko ten jeden dzień, a gdy to nie pomoże, zwraca błąd 422), a listę zakupów i koszt tygodniowy liczy z przepisów.
 - **Tryb mock:** przy `VITE_USE_MOCK=true` aplikacja zamiast wołać `/api` zwraca przykładowy plan po krótkim opóźnieniu, więc interfejs można rozwijać bez backendu i bez kosztów OpenAI. Kryterium: z włączonym mockiem da się przejść całą ścieżkę (ankieta → plan → lista zakupów) przy samym `npm run dev`. Mock reaguje na ankietę:
-  - **Jadłospis** zmienia się z dnia na dzień (rotacja śniadań, obiadów i kolacji, `src/services/mockMeals.ts`), pomija posiłki z nietolerancjami z listy, a porcje zależą od celu (redukcja ok. −15% kcal, masa ok. +15%). Wolny tekst „inne nietolerancje" mock ignoruje.
+  - **Jadłospis** zmienia się z dnia na dzień (rotacja śniadań, obiadów i kolacji, `src/services/mockMeals.ts`), pomija posiłki z nietolerancjami z listy, a porcje zależą od celu (redukcja ok. −15% kcal, masa ok. +15%). Wolny tekst „inne nietolerancje" (np. „ryż") też jest uwzględniany tym samym dopasowaniem słów co na serwerze (`api/_exclusions.ts`).
   - **Trening** zależy od liczby dni, miejsca (siłownia albo dom) i sprzętu domowego (`src/services/mockTraining.ts`). Dni treningowe naprzemiennie dostają plan A i B, a serie i powtórzenia zależą od celu.
   - Lista zakupów jest liczona z przepisów, tak jak na serwerze.
 
 ### F3. Widok tygodnia (jadłospis + trening)
 
-**Właściciel:** @leeree1 · **Status:** gotowe (zakładki Jadłospis / Trening / Zakupy, wybór dnia 1–7, obsługa dni odpoczynku; do sprawdzenia na ekranie 360 px)
+**Właściciel:** @leeree1 · **Status:** gotowe (podstrony z własnymi adresami, widok „Dziś", wybór dnia 1–7, obsługa dni odpoczynku; sprawdzone na ekranie 360 px)
 
-- **Co robi użytkownik:** przegląda plan dzień po dniu i przełącza zakładki Jadłospis / Trening.
-- **Widok:** dashboard z zakładkami, wybór dnia (1–7), karty posiłków z makroskładnikami, lista ćwiczeń (serie, powtórzenia).
+- **Co robi użytkownik:** widzi, co ma dziś na talerzu i w treningu (widok „Dziś"), przegląda plan dzień po dniu i przełącza zakładki Jadłospis / Trening.
+- **Widok:** podstrony z własnymi adresami (React Router, tabela poniżej), wybór dnia (1–7), karty posiłków z makroskładnikami, lista ćwiczeń (serie, powtórzenia).
+- **Adresy:**
+
+  | Adres | Co pokazuje |
+  |---|---|
+  | `/ankieta` | ankieta (F1) |
+  | `/generowanie` | ładowanie planu, błąd i ponowienie (F2) |
+  | `/dzis` | posiłki i trening na bieżący dzień tygodnia oraz makroskładniki tego dnia |
+  | `/plan/:dzien` | wybrany dzień (1–7) z zakładkami Jadłospis / Trening; zakładka jest w adresie (`?widok=trening`) |
+  | `/zakupy` | lista zakupów (F4) |
+
+  Adres `/` kieruje na właściwy ekran: `/dzis`, gdy jest plan, `/generowanie`, gdy jest tylko ankieta, a w pozostałych przypadkach `/ankieta`. Podstrony planu bez wygenerowanego planu przekierowują na stronę startową, a zły numer dnia (np. `/plan/9`) na `/plan/1`. Na Vercelu `vercel.json` przekierowuje wszystkie adresy poza `/api/` na `index.html`, żeby odświeżenie strony pod np. `/plan/3` nie kończyło się błędem 404.
 - **Dane:** `NutriPlan.mealPlan` i `NutriPlan.trainingPlan`.
 - **Najtrudniejsze:** czytelność dużej ilości danych na telefonie, obsługa dni odpoczynku, spójne jednostki i makroskładniki.
 - **Gotowe, gdy:** wszystkie 7 dni da się przejrzeć na ekranie 360 px bez przewijania poziomego, a dane pochodzą wprost z `NutriPlan` bez ręcznych poprawek.
@@ -118,18 +129,19 @@ Opis każdej funkcji: co robi użytkownik, widok, dane, najtrudniejsze, kryteriu
 ```
 api/
 └── generate-plan.ts             # funkcja serverless (proxy do OpenAI)
+vercel.json                      # przekierowanie adresów aplikacji na index.html (SPA)
 src/
 ├── main.tsx
-├── App.tsx                      # widoki: ankieta → generowanie → plan
+├── App.tsx                      # stan aplikacji i trasy (React Router)
 ├── index.css                    # Tailwind + paleta marki
 ├── components/                  # PlanGenerator, MealPlanView, TrainingPlanView, ShoppingListView, Disclaimer; ui/ – reużywalne komponenty
 ├── features/
 │   ├── survey/                  # F1: ankieta
-│   ├── dashboard/               # F3, F4: dashboard z zakładkami i wyborem dnia
+│   ├── dashboard/               # F3, F4: layout z nawigacją oraz podstrony Dziś, Plan (dzień) i Zakupy
 │   └── substitutes/             # (planowane) F5: „Ratunek w sklepie"
 ├── services/                    # planApi.ts (klient /api), mockPlan.ts + mockMeals.ts + mockTraining.ts (tryb mock), usePlanGeneration.ts
 ├── types/                       # SurveyData, NutriPlan… (kontrakt z JSON-em od AI)
-└── lib/                         # cn, toggleItem, storage.ts (localStorage)
+└── lib/                         # cn, toggleItem, days.ts (dzisiejszy dzień, numer dnia z adresu), storage.ts (localStorage)
 ```
 
 Import przez alias `@/` (np. `import { cn } from '@/lib/cn'`).

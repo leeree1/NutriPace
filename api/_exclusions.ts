@@ -97,6 +97,10 @@ function fromTerms(label: string, terms: Terms): Exclusion {
   };
 }
 
+/** Bez polskich znaków, żeby „ryz" pasowało do „ryż" (ł nie rozkłada się, więc osobno). */
+const fold = (word: string): string =>
+  word.normalize("NFD").replace(/\p{M}/gu, "").replace(/ł/g, "l");
+
 /** Wolny tekst z ankiety („ryż, seler") zamieniamy na rdzenie słów. */
 function fromFreeText(other: string): Exclusion[] {
   return other
@@ -106,14 +110,21 @@ function fromFreeText(other: string): Exclusion[] {
     .flatMap((phrase) => {
       const stems = tokenize(phrase)
         .filter((word) => word.length >= 3 && !STOPWORDS.has(word))
-        .map((word) => (word.length >= 5 ? word.slice(0, Math.max(4, word.length - 2)) : word));
+        .map((word) => {
+          if (word.length >= 5) return word.slice(0, Math.max(4, word.length - 2));
+          return word.length === 4 ? word.slice(0, 3) : word;
+        })
+        .map(fold);
       if (stems.length === 0) return [];
       return [
         {
           label: phrase,
           find: (text: string) => {
             const words = tokenize(text);
-            const hit = words.find((word) => stems.some((stem) => word.startsWith(stem)));
+            const hit = words.find((word) => {
+              const folded = fold(word);
+              return stems.some((stem) => folded.startsWith(stem));
+            });
             return hit ?? null;
           },
         },

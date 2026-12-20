@@ -6,6 +6,7 @@ import type {
   TrainingDay,
 } from '@/types/plan'
 import type { SurveyData } from '@/types/survey'
+import { buildExclusions } from '../../api/_exclusions'
 import { mealsForDay } from './mockMeals'
 import { restDay, trainingDay } from './mockTraining'
 
@@ -16,7 +17,8 @@ import { restDay, trainingDay } from './mockTraining'
  *   z nietolerancjami z listy, a porcje zależą od celu (redukcja < zdrowie < masa),
  * - trening zależy od liczby dni, miejsca (siłownia / dom) i sprzętu domowego (mockTraining.ts).
  * Lista zakupów jest liczona z przepisów tak jak na serwerze: sumowanie po nazwie
- * i jednostce, grupowanie po kategorii. Wolny tekst „inne nietolerancje" mock ignoruje.
+ * i jednostce, grupowanie po kategorii. Wolny tekst „inne nietolerancje" (np. „ryż") też jest
+ * uwzględniany, tym samym dopasowaniem słów co na serwerze (api/_exclusions.ts).
  */
 
 const DAY_NAMES = [
@@ -89,9 +91,10 @@ const average = (values: number[]) =>
 /** Przykładowy plan dopasowany do ankiety: cel, nietolerancje, dni treningowe, miejsce i sprzęt. */
 export function buildMockPlan(survey: SurveyData): NutriPlan {
   const intolerances = survey.intolerances ?? []
+  const exclusions = buildExclusions(intolerances, survey.otherIntolerances)
 
   const mealPlan: DayPlan[] = DAY_NAMES.map((day, i) => {
-    const meals = mealsForDay(i, intolerances, survey.goal)
+    const meals = mealsForDay(i, intolerances, survey.goal, exclusions)
     return { day, totalKcal: meals.reduce((total, meal) => total + meal.kcal, 0), meals }
   })
 
