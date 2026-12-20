@@ -1,5 +1,6 @@
 import type { Ingredient, Meal } from '@/types/plan'
 import type { Goal, Intolerance } from '@/types/survey'
+import { findViolations, type Exclusion } from '../../api/_exclusions'
 
 /**
  * Posiłki do trybu mock. Każda pula (śniadania, obiady, kolacje) ma kilka opcji,
@@ -283,11 +284,24 @@ export const GOAL_FACTOR: Record<Goal, number> = {
   bulk: 1.15,
 }
 
-/** Opcje bez alergenów użytkownika; kolejne dni biorą kolejne opcje, więc plan się zmienia. */
-function pick(options: MealOption[], intolerances: Intolerance[], dayIndex: number): Meal {
-  const safe = options.filter((o) => !o.allergens.some((a) => intolerances.includes(a)))
-  // Każda pula ma opcję bez alergenów, ale na wszelki wypadek bierzemy ostatnią z listy.
-  const pool = safe.length > 0 ? safe : options.slice(-1)
+/** Czy posiłek (nazwa, opis, składniki) zawiera coś z wykluczeń, także z wolnego tekstu. */
+const breaksExclusions = (meal: Meal, exclusions: Exclusion[]) =>
+  findViolations([{ day: '', totalKcal: meal.kcal, meals: [meal] }], exclusions).length > 0
+
+/**
+ * Opcje bez alergenów z listy i bez słów z wolnego tekstu ankiety; kolejne dni biorą kolejne
+ * opcje, więc plan się zmienia. Jeśli wolny tekst wyklucza wszystko, zostają opcje bez alergenów z listy.
+ */
+function pick(
+  options: MealOption[],
+  intolerances: Intolerance[],
+  exclusions: Exclusion[],
+  dayIndex: number,
+): Meal {
+  const listSafe = options.filter((o) => !o.allergens.some((a) => intolerances.includes(a)))
+  const fullySafe = listSafe.filter((o) => !breaksExclusions(o.meal, exclusions))
+  // Każda pula ma opcję bez alergenów z listy, ale na wszelki wypadek bierzemy ostatnią z listy.
+  const pool = fullySafe.length > 0 ? fullySafe : listSafe.length > 0 ? listSafe : options.slice(-1)
   return pool[dayIndex % pool.length].meal
 }
 
@@ -319,12 +333,17 @@ function scaleMeal(meal: Meal, factor: number): Meal {
 }
 
 /** Śniadanie, obiad i kolacja na dany dzień (0 = poniedziałek), z porcjami dla celu. */
-export function mealsForDay(dayIndex: number, intolerances: Intolerance[], goal: Goal): Meal[] {
+export function mealsForDay(
+  dayIndex: number,
+  intolerances: Intolerance[],
+  goal: Goal,
+  exclusions: Exclusion[] = [],
+): Meal[] {
   const factor = GOAL_FACTOR[goal] ?? 1
   return [
-    pick(BREAKFASTS, intolerances, dayIndex),
-    pick(LUNCHES, intolerances, dayIndex),
+    pick(BREAKFASTS, intolerances, exclusions, dayIndex),
+    pick(LUNCHES, intolerances, exclusions, dayIndex),
     // Kolacja jest przesunięta o jeden dzień, żeby pary obiad + kolacja się nie powtarzały.
-    pick(DINNERS, intolerances, dayIndex + 1),
+    pick(DINNERS, intolerances, exclusions, dayIndex + 1),
   ].map((meal) => scaleMeal(meal, factor))
 }
